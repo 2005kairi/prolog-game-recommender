@@ -10,7 +10,13 @@ connection involved.
 
 1. Install [SWI-Prolog](https://www.swi-prolog.org/Download.html)
    (on Windows: `winget install SWI-Prolog.SWI-Prolog`).
-2. From this folder, run:
+2. From this folder, start the chatbot, which opens in your browser:
+
+```
+swipl chat.pl
+```
+
+Or use the numbered menu in the terminal:
 
 ```
 swipl main.pl
@@ -18,7 +24,20 @@ swipl main.pl
 
 If `swipl` is not found on Windows, add `C:\Program Files\swipl\bin` to your PATH.
 
-## Example
+## Chat with it
+
+Type what you feel like playing, in English:
+
+- "a relaxing co-op game for Switch, nothing scary"
+- "something like Hades but not too hard"
+- "I'm 12 and I love racing"
+
+The bot asks follow-up questions and shows what it understood at the top. Click
+a preference to remove it. It recognises words and phrases listed in
+`src/chat.pl` rather than using a language model, so add synonyms there to teach
+it more. The server only accepts connections from your own computer.
+
+## Terminal example
 
 For a PC player who wants co-op adventure or RPG games with a story or scary
 mood, at medium difficulty and a lower price:
@@ -39,7 +58,7 @@ mood, at medium difficulty and a lower price:
 ## How it works
 
 1. **Hard limits.** Games that break your platform, play mode, budget or age
-   limit are removed.
+   limit, or that have something you asked to avoid, are removed.
 2. **Scoring.** Each remaining game earns points for your preferences. The
    match is points earned as a percentage of points available.
 
@@ -78,10 +97,14 @@ page for current prices and official ratings.
 
 | File | Purpose |
 |---|---|
-| `main.pl` | Starts the program |
+| `chat.pl` | Starts the chatbot |
+| `main.pl` | Starts the terminal menu |
 | `src/knowledge_base.pl` | Facts about games and genres |
 | `src/engine.pl` | Filtering, scoring and similarity rules |
-| `src/ui.pl` | Questions and explanations |
+| `src/chat.pl` | Understands messages and writes replies |
+| `src/server.pl` | Local web server for the chatbot |
+| `src/ui.pl` | Terminal menu and explanations |
+| `web/index.html` | Chat page |
 | `tests/tests.pl` | Unit tests |
 
 ## Run the tests

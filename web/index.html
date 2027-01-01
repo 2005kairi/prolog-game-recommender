@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Recommender</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f2; --panel: #fff; --text: #1c2420; --muted: #5a665f;
+  --line: #d5dcd6; --accent: #17694a; --on-accent: #fff; --soft: #e3efe8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131815; --panel: #1d2420; --text: #e8eeea; --muted: #a2afa7;
+    --line: #35403a; --accent: #6fd0a4; --on-accent: #0c2418; --soft: #24382e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100dvh; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
+}
+.col { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 16px; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 0; }
+header .top { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 18px; margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 18px; padding: 5px 14px; font-size: 15px;
+}
+.chip:hover:enabled { border-color: var(--accent); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+#reset { white-space: nowrap; }
+#prefs:not(:empty) { margin-top: 10px; max-height: 84px; overflow-y: auto; }
+#prefs .chip { background: var(--soft); border-color: transparent; font-size: 14px; }
+main { flex: 1; overflow-y: auto; }
+#log { padding-top: 20px; padding-bottom: 20px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 85%; padding: 10px 14px; border-radius: 16px; overflow-wrap: anywhere; }
+.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
+.msg p { margin: 0; }
+.game { overflow-wrap: break-word; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.game .head { display: flex; justify-content: space-between; gap: 16px; font-weight: 600; }
+.game .score { color: var(--accent); white-space: nowrap; }
+.game ul { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+form { display: flex; gap: 8px; }
+footer { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; }
+input {
+  flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 22px; padding: 10px 16px;
+}
+.send { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 22px; padding: 10px 20px; font-weight: 600; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<header><div class="col">
+  <div class="top"><h1>Game Recommender</h1><button class="chip" id="reset" type="button">Start over</button></div>
+  <div class="row" id="prefs" aria-label="Your preferences"></div>
+</div></header>
+<main><div class="col" id="log" role="log" aria-live="polite"></div></main>
+<footer><form class="col" id="form">
+  <label class="sr" for="input">Message</label>
+  <input id="input" maxlength="500" autocomplete="off" placeholder="e.g. a relaxing co-op game for Switch">
+  <button class="send">Send</button>
+</form></footer>
+<script>
+const $ = id => document.getElementById(id);
+const log = $('log'), input = $('input');
+let profile = [], busy = false;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function add(node) {
+  log.append(node);
+  node.scrollIntoView({ block: 'nearest' });
+}
+function bubble(who, text) {
+  const b = el('div', 'msg ' + who);
+  b.append(el('p', '', text));
+  return b;
+}
+function button(text, onClick) {
+  const b = el('button', 'chip', text);
+  b.type = 'button';
+  b.onclick = onClick;
+  return b;
+}
+function drawPrefs() {
+  $('prefs').replaceChildren(...profile.filter(p => p.label).map(p => {
+    const b = button(p.label + ' ×', () => {
+      if (busy) return;
+      send('', 'Remove: ' + p.label, profile.filter(x => x !== p));
+    });
+    b.setAttribute('aria-label', 'Remove ' + p.label);
+    return b;
+  }));
+}
+function drawReply(r) {
+  const b = bubble('bot', r.text);
+  for (const g of r.games) {
+    const card = el('div', 'game'), head = el('div', 'head'), ul = el('ul');
+    head.append(el('span', '', g.title), el('span', 'score', g.score + '% match'));
+    g.reasons.forEach(t => ul.append(el('li', '', t)));
+    card.append(head, ul);
+    b.append(card);
+  }
+  add(b);
+  const options = r.options.slice();
+  if (r.games.length === 3) options.push('Show more');
+  if (options.length) {
+    const row = el('div', 'row options');
+    options.forEach(o => row.append(button(o, () => send(o))));
+    add(row);
+  }
+  // Keep the start of a long answer in view.
+  if (r.games.length) b.scrollIntoView({ block: 'start' });
+}
+async function send(message, shown = message, state = profile) {
+  if (busy) return;
+  busy = true;
+  log.querySelectorAll('.options').forEach(o => o.remove());
+  add(bubble('me', shown));
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, profile: state })
+    });
+    if (!res.ok) throw new Error(res.status);
+    const reply = await res.json();
+    profile = reply.profile;
+    drawPrefs();
+    drawReply(reply);
+  } catch {
+    add(bubble('bot', "I can't reach the Prolog server. Check that chat.pl is still running, then try again."));
+  } finally {
+    busy = false;
+    input.focus({ preventScroll: true });
+  }
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || busy) return;
+  input.value = '';
+  send(text);
+};
+$('reset').onclick = () => {
+  if (busy) return;
+  log.replaceChildren();
+  send('start over', 'Start over');
+};
+drawReply({
+  text: "Hi! Tell me what you feel like playing, in your own words. You can mention genres, moods, platforms, games you like, and anything to avoid.",
+  games: [],
+  options: ['A relaxing game for Switch', 'Something like Hades', 'A free shooter on PC', 'A funny co-op game, nothing scary']
+});
+input.focus();
+</script>
+</body>
+</html>

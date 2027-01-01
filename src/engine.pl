@@ -6,6 +6,7 @@
 A profile is a list of any of these terms (leave out what does not matter):
 
     platform(P)  mode(M)  budget(B)  age(Years)      hard limits
+    avoid(X)     X is genre(G), vibe(V) or likes(Id)  hard limit
     genre(G)     vibe(V)  difficulty(D)  likes(Id)   scored preferences
 
 genre/1, vibe/1 and likes/1 may appear more than once.
@@ -59,6 +60,13 @@ violates(budget(Max), Id) :-
 violates(age(Age), Id) :-
     game(Id, _, _, _, _, _, _, _, MinAge),
     Age < MinAge.
+violates(avoid(genre(G)), Id) :-
+    game(Id, _, Genres, _, _, _, _, _, _),
+    memberchk(G, Genres).
+violates(avoid(vibe(V)), Id) :-
+    game(Id, _, _, _, _, Vibes, _, _, _),
+    memberchk(V, Vibes).
+violates(avoid(likes(Id)), Id).
 
 % --- Step 2: scoring ------------------------------------------------------
 

@@ -4,6 +4,8 @@
 :- use_module('../src/knowledge_base').
 :- use_module('../src/engine').
 :- use_module('../src/ui').
+:- use_module('../src/chat').
+:- use_module('../src/server').
 
 :- begin_tests(knowledge_base).
 
@@ -89,3 +91,59 @@ test(every_reason_has_text) :-
              forall(member(R, Reasons), ( reason_text(R, T), string(T) )) )).
 
 :- end_tests(ui).
+
+:- begin_tests(chat).
+
+understands(Text, Prefs) :- understand(Text, prefs(Prefs)).
+
+test(full_sentence, P == [vibe(relaxing), mode(coop), platform(switch), avoid(vibe(scary))]) :-
+    understands("A relaxing co-op game for Switch, nothing scary!", P).
+test(dont_like, P == [avoid(genre(horror)), genre(rpg)]) :-
+    understands("I don't like horror but I love RPGs", P).
+test(negated_list, P == [avoid(genre(horror)), avoid(genre(shooter))]) :-
+    understands("no horror or shooters", P).
+test(negation_ends_with_sentence, P == [avoid(genre(horror)), genre(puzzle)]) :-
+    understands("No horror. Puzzle games", P).
+test(similar_game, P == [likes(hades)]) :- understands("something like Hades", P).
+test(longest_title_wins, P == [likes(mario_kart_8)]) :-
+    understands("I love Mario Kart", P).
+test(not_too_hard, P == [difficulty(medium)]) :- understands("not too hard", P).
+test(ages, [forall(member(T, ["I'm 12", "i am 12", "12", "for a 12 year old", "Age 12"])),
+            P == [age(12)]]) :-
+    understands(T, P).
+test(intents, [forall(member(T-M, ["hello"-greeting, "Show more"-more, "Start over"-reset,
+                                   "Doesn't matter"-skip, "qwerty"-unknown, ""-refresh])),
+               X == M]) :-
+    understand(T, X).
+
+test(every_title_is_understood) :-
+    forall(game(Id, Title, _, _, _, _, _, _, _), understands(Title, [likes(Id)])).
+test(every_option_is_understood) :-
+    forall(( slot_options(_, Options), member(O, Options) ),
+           ( understand(O, M), ( M == skip -> true ; M = prefs([_]) ) )).
+test(every_word_has_a_preference) :-
+    forall(genre(G), ( label(G, L), understands(L, [genre(G)]) )),
+    forall(vibe(V), ( label(V, L), understands(L, [vibe(V)]) )).
+
+test(new_answer_replaces_old, P == [genre(rpg), platform(xbox)]) :-
+    chat_reply("on xbox", [platform(pc), genre(rpg)], P, _).
+test(change_of_mind, P == [genre(rpg), avoid(genre(horror))]) :-
+    chat_reply("no horror", [genre(horror), genre(rpg)], P, _).
+test(avoided_games_never_appear) :-
+    recommend([genre(action), avoid(genre(shooter)), avoid(vibe(scary)), avoid(likes(hades))], 50, Recs),
+    Recs = [_|_],
+    forall(member(rec(_, Id, _), Recs),
+           ( Id \== hades, game(Id, _, Gs, _, _, Vs, _, _, _),
+             \+ memberchk(shooter, Gs), \+ memberchk(scary, Vs) )).
+test(asks_for_taste_first, Recs == []) :-
+    chat_reply("free on switch", [], _, reply(_, Recs, [_|_])).
+test(questions_come_to_an_end, Options == []) :-
+    foldl([_, P0, P]>>chat_reply("doesn't matter", P0, P, _),
+          [1, 2, 3, 4, 5, 6], [genre(rpg)], P),
+    chat_reply("", P, _, reply(_, [_|_], Options)).
+test(json_round_trip) :-
+    forall(member(P, [genre(rpg), avoid(vibe(scary)), age(12), likes(hades), skip(age)]),
+           ( pref_json(P, D), atom_json_dict(Text, D, []),
+             atom_json_dict(Text, Back, []), server:json_pref(Back, P) )).
+
+:- end_tests(chat).

@@ -1,4 +1,4 @@
-:- module(ui, [ start/0, parse_choices/3, reason_text/2 ]).
+:- module(ui, [ start/0, parse_choices/3, reason_text/2, label/2 ]).
 
 /** <module> Text interface: asks the questions and explains the results. */
 
